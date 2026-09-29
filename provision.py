@@ -29,6 +29,14 @@ from rich.console import Console
 
 console = Console()
 
+WSL_EXCLUDED = {"mailutils", "libnotify-bin"}
+
+
+def is_wsl():
+    if os.environ.get("WSL_DISTRO_NAME"):
+        return True
+    return "microsoft" in os.uname().release.lower()
+
 
 class ConfigParser(configparser.ConfigParser):
     def __init__(self, *args, **kwargs):
@@ -205,6 +213,11 @@ def main():
                 cmd.run(["dpkg-query", "-W", "-f=${db:Status-Abbrev}", pkg], check=False).stdout
             )
         ]
+        if is_wsl():
+            excluded = WSL_EXCLUDED.intersection(not_installed)
+            if excluded:
+                console.log("Mail and notifyd notifications unavailable in WSL", style="yellow")
+                not_installed = [pkg for pkg in not_installed if pkg not in excluded]
         if not_installed:
             shell(["apt", "install", *not_installed])
 
