@@ -79,8 +79,7 @@ print(){
                     "$(echo "$_message" | dd status=none bs=1 count=1000 | fmt -suw 70)"
             ;;
             push)
-                alias.push.sh warning "$(uname -n): $__exec" \
-                    "$(echo "$_message" | dd status=none bs=1 count=1500)"
+                alias.push.sh warning "$(uname -n): $__exec" "$_message"
             ;;
             email)
                 echo "$_message" | dd status=none bs=1 count=100000 |
