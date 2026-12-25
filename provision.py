@@ -17,10 +17,12 @@ Arguments:
 
 import atexit
 import configparser
+import fnmatch
 import os
 import pwd
 import re
 import shutil
+import socket
 import sys
 
 import yaml
@@ -30,12 +32,71 @@ from rich.console import Console
 console = Console()
 
 WSL_EXCLUDED = {"mailutils", "libnotify-bin"}
+ACTIONS = ("install", "pip", "program", "startup", "disable")
 
 
 def is_wsl():
     if os.environ.get("WSL_DISTRO_NAME"):
         return True
     return "microsoft" in os.uname().release.lower()
+
+
+def read_header(filename):
+    header = []
+    with open(filename) as data:
+        begin = True
+        for line in data:
+            if begin:
+                if line.startswith("#!"):
+                    begin = False
+                    continue
+                else:
+                    break
+
+            if line.startswith("#"):
+                header.append(line.replace("# ", ""))
+            else:
+                break
+
+    if not header or not header[0].startswith("---"):
+        return None
+    return "".join(header)
+
+
+def parse_header(header):
+    instructions = yaml.safe_load(header)
+    if instructions is None:
+        return {}
+    if not isinstance(instructions, dict):
+        raise ValueError("Header must be a YAML mapping")
+    return instructions
+
+
+def resolve_instructions(instructions, hostname):
+    if not isinstance(instructions, dict):
+        raise ValueError("Header must be a YAML mapping")
+
+    base = {}
+    overrides = {}
+    for key, data in instructions.items():
+        if not isinstance(key, str):
+            raise ValueError(f"Invalid action key: {key!r}")
+
+        action, sep, hostpattern = key.partition(".")
+        if action not in ACTIONS:
+            raise ValueError(f"Unknown action: {action}")
+
+        if sep:
+            if not hostpattern:
+                raise ValueError(f"Invalid hostname pattern in action: {key}")
+            if action not in overrides and fnmatch.fnmatchcase(hostname, hostpattern):
+                overrides[action] = data
+        else:
+            base[action] = data
+
+    resolved = dict(base)
+    resolved.update(overrides)
+    return resolved
 
 
 class ConfigParser(configparser.ConfigParser):
@@ -164,43 +225,29 @@ def main():
 
     install, pip, disable = set(), set(), set()
     program, startup = [], []
+    hostname = socket.gethostname()
     for root, dirs, files in os.walk(bindir):
         for name in files:
             script = os.path.join(root, name)
 
-            header = []
-            with open(script) as data:
-                begin = True
-                for line in data:
-                    if begin:
-                        if line.startswith("#!"):
-                            begin = False
-                            continue
-                        else:
-                            break
+            header = read_header(script)
+            if header is None:
+                continue
 
-                    if line.startswith("#"):
-                        header.append(line.replace("# ", ""))
-                    else:
-                        break
-
-                if not header or not header[0].startswith("---"):
+            instructions = parse_header(header)
+            for action, data in resolve_instructions(instructions, hostname).items():
+                if data is False or data is None:
                     continue
-
-                instructions = yaml.safe_load("".join(header))
-                for action, data in instructions.items():
-                    if action == "install":
-                        install.update(data)
-                    elif action == "pip":
-                        pip.update(data)
-                    elif action == "program":
-                        program.append([name, action, data])
-                    elif action == "startup":
-                        startup.append([name, action, data])
-                    elif action == "disable":
-                        disable.update(data)
-                    else:
-                        raise ValueError(f"Unknown action: {action}")
+                if action == "install":
+                    install.update(data)
+                elif action == "pip":
+                    pip.update(data)
+                elif action == "program":
+                    program.append([name, action, data])
+                elif action == "startup":
+                    startup.append([name, action, data])
+                elif action == "disable":
+                    disable.update(data)
 
     shell(["rsync", "-rv", f"--chmod=F755", f"{bindir}/", "/usr/local/bin/"])
 
