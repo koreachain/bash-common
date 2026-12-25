@@ -243,9 +243,13 @@ def main():
                 elif action == "pip":
                     pip.update(data)
                 elif action == "program":
-                    program.append([name, action, data])
+                    entries = data if isinstance(data, list) else [data]
+                    for entry in entries:
+                        program.append([name, action, entry])
                 elif action == "startup":
-                    startup.append([name, action, data])
+                    entries = data if isinstance(data, list) else [data]
+                    for entry in entries:
+                        startup.append([name, action, entry])
                 elif action == "disable":
                     disable.update(data)
 

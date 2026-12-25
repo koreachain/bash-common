@@ -253,6 +253,30 @@ class ResolveInstructionsTests(unittest.TestCase):
     def test_empty_instructions_return_empty_mapping(self):
         self.assertEqual(self.resolve({}), {})
 
+    def test_program_and_startup_lists_are_preserved(self):
+        programs = [
+            {"scope": "system", "schedule": "daily", "timeout": "10m"},
+            {"scope": "user", "schedule": "weekly", "timeout": "20m"},
+        ]
+        startup = [
+            {"scope": "system", "after": "local-fs.target"},
+            {"scope": "user", "after": "network.target"},
+        ]
+        override_programs = [{"scope": "system", "schedule": "hourly", "timeout": "5m"}]
+        instructions = {
+            "program": programs,
+            "program.special": override_programs,
+            "startup": startup,
+        }
+
+        resolved = self.resolve(instructions, "special")
+
+        self.assertEqual(resolved["program"], override_programs)
+        self.assertEqual(resolved["startup"], startup)
+
+        fallback = self.resolve(instructions, "other")
+        self.assertEqual(fallback["program"], programs)
+
     def test_override_value_is_not_merged_with_base(self):
         base = {"scope": "system", "schedule": "daily", "timeout": "7d", "persistent": "true"}
         override = {"schedule": "weekly"}

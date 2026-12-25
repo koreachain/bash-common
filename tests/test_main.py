@@ -517,6 +517,66 @@ program:
         self.assertEqual(len(daemon_user_calls), 1)
         self.assertEqual(daemon_user_calls[0][1].get("user"), "user")
 
+    def test_multiple_program_rules_generate_system_and_user_units(self):
+        workdir, calls, commands, project = self.run_main(
+            "host-a",
+            [
+                (
+                    "cron.trash.sh",
+                    """
+program:
+  - scope: system
+    schedule: "*-*-1/3 03:10:00 Asia/Seoul"
+    timeout: 10m
+  - scope: user
+    schedule: "*-*-1/3 03:20:00 Asia/Seoul"
+    timeout: 10m
+""",
+                )
+            ],
+        )
+
+        enable_calls = [call for call in calls if call[0][0][-2:] == ["--now", "cron.trash.sh.timer"]]
+        self.assertEqual(len(enable_calls), 2)
+        self.assertIn(["systemctl", "enable", "--now", "cron.trash.sh.timer"], commands)
+        self.assertIn(["systemctl", "--user", "enable", "--now", "cron.trash.sh.timer"], commands)
+
+        system_rsync = [
+            command
+            for command in commands
+            if command[:1] == ["rsync"] and command[-1] == "/etc/systemd/system/"
+        ]
+        user_rsync = [
+            command
+            for command in commands
+            if command[:1] == ["rsync"] and command[-1] == "/home/user/.config/systemd/user/"
+        ]
+        self.assertEqual(len(system_rsync), 1)
+        self.assertEqual(len(user_rsync), 1)
+
+    def test_multiple_startup_rules_generate_system_and_user_units(self):
+        workdir, calls, commands, project = self.run_main(
+            "host-a",
+            [
+                (
+                    "startup.multi.sh",
+                    """
+startup:
+  - scope: system
+    after: local-fs.target
+  - scope: user
+    after: network.target
+""",
+                )
+            ],
+        )
+
+        self.assertIn(["systemctl", "enable", "--now", "startup.multi.sh.service"], commands)
+        self.assertIn(
+            ["systemctl", "--user", "enable", "--now", "startup.multi.sh.service"],
+            commands,
+        )
+
     def test_empty_action_values_are_skipped(self):
         workdir, calls, commands, project = self.run_main(
             "host-a",
