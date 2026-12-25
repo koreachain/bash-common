@@ -109,6 +109,15 @@ class ConfigParser(configparser.ConfigParser):
             self.write(configfile)
 
 
+def build_exec_start(name, options):
+    args = options.get("args")
+    if not args:
+        return f"/usr/local/bin/{name}"
+    if isinstance(args, list):
+        args = " ".join(str(arg) for arg in args)
+    return f"/usr/local/bin/{name} {args}"
+
+
 def generate_timers(name, options, tmpdir):
     if options["schedule"] == "hourly":
         random_delay = "5m"
@@ -139,7 +148,7 @@ def generate_timers(name, options, tmpdir):
         "Description": f"{name}",
     }
     service["Service"] = {
-        "ExecStart": f"/usr/local/bin/{name}",
+        "ExecStart": build_exec_start(name, options),
         "Type": "oneshot",
         "CPUSchedulingPolicy": "idle",
         "IOSchedulingClass": "idle",
@@ -155,7 +164,7 @@ def generate_service(name, options, tmpdir):
         "After": options["after"],
     }
     service["Service"] = {
-        "ExecStart": f"/usr/local/bin/{name}",
+        "ExecStart": build_exec_start(name, options),
         "Restart": "on-failure",
         "CPUSchedulingPolicy": "idle",
         "IOSchedulingClass": "idle",
