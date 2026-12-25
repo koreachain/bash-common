@@ -100,6 +100,42 @@ class GenerateTimersTests(unittest.TestCase):
         names = sorted(os.listdir(self.tmp.name))
         self.assertEqual(names, ["only.timer.service", "only.timer.timer"])
 
+    def test_program_args_string_is_appended_to_exec_start(self):
+        provision.generate_timers(
+            "with-args.timer",
+            {
+                "scope": "system",
+                "schedule": "daily",
+                "timeout": "1h",
+                "args": "--full --limit-mb 12.5",
+            },
+            self.tmp.name,
+        )
+
+        service = read_ini(pathlib.Path(self.tmp.name) / "with-args.timer.service")
+        self.assertEqual(
+            service["Service"]["ExecStart"],
+            "/usr/local/bin/with-args.timer --full --limit-mb 12.5",
+        )
+
+    def test_program_args_list_is_joined_in_exec_start(self):
+        provision.generate_timers(
+            "with-list.timer",
+            {
+                "scope": "system",
+                "schedule": "daily",
+                "timeout": "1h",
+                "args": ["--full", "--limit-mb", 12.5],
+            },
+            self.tmp.name,
+        )
+
+        service = read_ini(pathlib.Path(self.tmp.name) / "with-list.timer.service")
+        self.assertEqual(
+            service["Service"]["ExecStart"],
+            "/usr/local/bin/with-list.timer --full --limit-mb 12.5",
+        )
+
     def test_scope_is_not_part_of_timer_or_service_contents(self):
         provision.generate_timers(
             "user.timer",
@@ -137,6 +173,23 @@ class GenerateServiceTests(unittest.TestCase):
         self.assertEqual(service["Install"]["WantedBy"], "multi-user.target")
         self.assertNotIn("Type", service["Service"])
         self.assertNotIn("TimeoutStartSec", service["Service"])
+
+    def test_startup_args_are_appended_to_exec_start(self):
+        provision.generate_service(
+            "with-args.service",
+            {
+                "scope": "system",
+                "after": "network.target",
+                "args": "--verbose",
+            },
+            self.tmp.name,
+        )
+
+        service = read_ini(pathlib.Path(self.tmp.name) / "with-args.service.service")
+        self.assertEqual(
+            service["Service"]["ExecStart"],
+            "/usr/local/bin/with-args.service --verbose",
+        )
 
     def test_startup_generates_only_service_file(self):
         provision.generate_service(

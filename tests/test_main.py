@@ -577,6 +577,64 @@ startup:
             commands,
         )
 
+    def test_program_args_for_matching_host(self):
+        workdir, calls, commands, project = self.run_main(
+            "seq0",
+            [
+                (
+                    "cron.borg.sh",
+                    """
+program.seq0:
+  scope: system
+  schedule: "Sun *-*-* 04:10:00 Asia/Seoul"
+  timeout: 7d
+  args: "--full --limit-mb 12.5"
+program.*:
+  scope: system
+  schedule: daily
+  timeout: 7d
+""",
+                )
+            ],
+        )
+
+        service = read_ini(workdir / "cron.borg.sh.service")
+        self.assertEqual(
+            service["Service"]["ExecStart"],
+            "/usr/local/bin/cron.borg.sh --full --limit-mb 12.5",
+        )
+        timer = read_ini(workdir / "cron.borg.sh.timer")
+        self.assertEqual(timer["Timer"]["OnCalendar"], "Sun *-*-* 04:10:00 Asia/Seoul")
+
+    def test_program_args_not_applied_to_other_hosts(self):
+        workdir, calls, commands, project = self.run_main(
+            "other",
+            [
+                (
+                    "cron.borg.sh",
+                    """
+program.seq0:
+  scope: system
+  schedule: "Sun *-*-* 04:10:00 Asia/Seoul"
+  timeout: 7d
+  args: "--full --limit-mb 12.5"
+program.*:
+  scope: system
+  schedule: daily
+  timeout: 7d
+""",
+                )
+            ],
+        )
+
+        service = read_ini(workdir / "cron.borg.sh.service")
+        self.assertEqual(
+            service["Service"]["ExecStart"],
+            "/usr/local/bin/cron.borg.sh",
+        )
+        timer = read_ini(workdir / "cron.borg.sh.timer")
+        self.assertEqual(timer["Timer"]["OnCalendar"], "daily")
+
     def test_empty_action_values_are_skipped(self):
         workdir, calls, commands, project = self.run_main(
             "host-a",
